@@ -1,86 +1,60 @@
 # pybotfinder
 
-<img src="logo.png" width="200" align="right"/>
+微博社交机器人检测工具包，使用账号资料与最多30条本人微博，通过随机森林输出机器人类别得分。
 
-pybotfinder 是一个面向计算社会科学研究的 Python 包，
-用于对微博（Weibo）用户进行社交机器人检测。
-该工具包基于随机森林分类模型，
-依据用户资料和最近发布的30条内容，
-提取身份与行为模式特征，
-支持研究者在社交媒体分析、舆情研究和自动化用户识别任务中，
-快速地完成机器人检测。
+**0.4.0（2026-12-11）**：更新机器人与人类账号列表，补充10个语言特征，并将重新训练的56维默认模型直接包含在安装包中。
 
-<br clear="right"/>
-
-## 安装
+## 安装与升级
 
 ```bash
-pip install pybotfinder
+python -m pip install --upgrade pybotfinder
 ```
 
-## 快速开始 - 预测
+本版支持Python 3.9–3.13。模型运行依赖匹配的scikit-learn 1.6.1及jieba 0.42.1，安装包会自动安装相应依赖。无需自行下载模型文件。
 
-### Python API
+## 快速开始
 
 ```python
 from pybotfinder import BotPredictor
 
-# 初始化预测器（使用包内默认模型）
 predictor = BotPredictor(cookie="YOUR_WEIBO_COOKIE")
-
-# 预测单个用户
 result = predictor.predict_from_user_id("1042567781")
-print(f"预测结果: {result['prediction']['label_name']}")
-print(f"机器人得分: {result['prediction']['bot_score']:.4f}")
+print(result["prediction"]["label_name"])
+print(result["prediction"]["bot_score"])
 ```
-
-### 命令行
 
 ```bash
 pybotfinder-predict --user-id 1042567781 --cookie "YOUR_WEIBO_COOKIE"
 ```
 
-### 预测结果格式
+`BotPredictor()`及命令行预测均默认使用包内新模型；如需自定义模型，可传入`model_path`或`--model`。标签1为机器人类，标签0为非机器人类（包含个人与机构）。`bot_score`是模型评分，不能单独作为账号身份或操纵行为的认定。
+
+## 训练数据
+
+当前模型使用**10,804个账号**：机器人类5,299个，非机器人类5,505个。
+
+| 列表 | 账号数 | 样本定位 |
+| --- | ---: | --- |
+| [bot.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/bot.txt) | 4,774 | 原有机器人/营销账号样本 |
+| [government.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/government.txt) | 597 | 政府机构账号 |
+| [media.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/media.txt) | 747 | 媒体账号 |
+| [influencer.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/influencer.txt) | 931 | 影响者账号 |
+| [human.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/human.txt) | 2,730 | 原有人类发布账号样本 |
+| [bot_20261211.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/bot_20261211.txt) | 525 | 协调的自动化营销账号 |
+| [human_20261211.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/human_20261211.txt) | 500 | 实时推文中逐账号检查的人类账号 |
+
+新增账号通过AI助手逐账号阅读公开内容进行定性复核，bot类保留疑似协调传播的研究标签。更详细的来源说明见[账号列表](https://github.com/mengxiao2000/pybotfinder/tree/main/account_list)。
+
+账号列表也包含在Python包内：
 
 ```python
-{
-    'user_id': '1042567781',
-    'prediction': {
-        'label': 1,  # 0=人类, 1=机器人
-        'label_name': '机器人',  # '人类' 或 '机器人'
-        'bot_score': 0.95  # 机器人得分（范围0-1，值越大表示越可能是机器人）
-    }
-}
+from importlib.resources import files
+uids = files("pybotfinder").joinpath("account_lists/bot_20261211.txt").read_text().split()
 ```
-
-**返回值说明：**
-- `label`: 预测标签，0表示人类，1表示机器人
-- `label_name`: 标签名称，'人类' 或 '机器人'
-- `bot_score`: 机器人得分，是模型预测该账号为机器人的概率值（范围0-1）
-  - `bot_score` 接近1表示模型认为该账号很可能是机器人
-  - `bot_score` 接近0表示模型认为该账号很可能是人类
-  - **注意**：`bot_score` 是模型输出的概率值，不是统计意义上的置信区间，应结合具体应用场景理解
-
-## 训练数据来源
-
-模型基于以下数据训练：
-
-- **机器人样本** (4994个账号ID): 来自 `bot.txt`，主要为自动化营销账号和少部分LLM驱动的机器人账号
-- **人类样本** (5091个账号ID): 来自以下文件：
-  - `human.txt` (2782个): 主要为通过实时推文中以常用虚词为搜索词采集的账号和少部分手动采集的人类账号
-  - `government.txt` (597个): 政府机构账号，通过微博政务榜单采集
-  - `influencer.txt` (931个): 影响者账号，通过微博V影响力榜单采集
-  - `media.txt` (781个): 媒体账号，以"新闻"为关键词搜索相关的认证账号采集
-
-**标签分布说明**:
-- 账号ID总数：10,085个（机器人：4,994个，人类：5,091个）
-- 由于部分账号在数据采集时可能已被封禁、删除或设置为私密，无法提取到有效的profile数据，这些账号被排除在训练数据之外
-- 实际成功提取特征并参与训练的样本：9,839个（机器人：4,780个，人类：5,059个）
-- 数据集划分：训练集7,871个（80%），测试集1,968个（20%）
 
 ## 训练特征
 
-模型使用46个特征进行训练，包括：
+模型使用**56个特征**：10个资料特征、原有36个微博特征及新增10个词性统计特征。
 
 ### Profile-level特征 (10个)
 
@@ -97,7 +71,7 @@ pybotfinder-predict --user-id 1042567781 --cookie "YOUR_WEIBO_COOKIE"
 | `statuses_count` | 微博总数 | 数值 |
 | `is_default_avatar` | 是否使用默认头像 | 二值 (0/1) |
 
-### Posts-level特征 (36个)
+### Posts-level特征 (46个)
 
 #### 基本统计 (2个)
 
@@ -165,55 +139,49 @@ pybotfinder-predict --user-id 1042567781 --cookie "YOUR_WEIBO_COOKIE"
 | `repost_user_entropy` | 转发用户信息熵 | 数值 |
 | `vocabulary_diversity_repost` | 转发评价词汇多样性（unique词语/总词语） | 数值 (0-1) |
 
+
+#### 语言特征（新增10个，jieba词性标注）
+
+| 特征 | 描述 |
+| --- | --- |
+| `avg_pos_noun_count` | 每帖名词数量的均值 |
+| `std_pos_noun_count` | 每帖名词数量的样本标准差 |
+| `avg_pos_verb_count` | 每帖动词数量的均值 |
+| `std_pos_verb_count` | 每帖动词数量的样本标准差 |
+| `avg_pos_adjective_count` | 每帖形容词数量的均值 |
+| `std_pos_adjective_count` | 每帖形容词数量的样本标准差 |
+| `avg_pos_adverb_count` | 每帖副词数量的均值 |
+| `std_pos_adverb_count` | 每帖副词数量的样本标准差 |
+| `avg_pos_pronoun_count` | 每帖代词数量的均值 |
+| `std_pos_pronoun_count` | 每帖代词数量的样本标准差 |
+
+词性子类按标签首字母n/v/a/d/r归类。只统计本人正文和转发评论；跨帖标准差使用ddof=1。
+
 ## 模型评估
 
-### 整体性能
+从实际训练数据中按账号划分8,643个训练账号和2,161个测试账号；在训练部分做五折交叉验证和参数搜索。
 
-| 指标 | 数值 |
-|------|------|
-| **准确率 (Accuracy)** | 97.00% |
-| **交叉验证F1分数** | 0.9714 (±0.0055) |
-| **测试集F1分数 (宏平均)** | 0.9699 |
-| **测试集F1分数 (加权平均)** | 0.9700 |
+| 指标 | 0.4.0 |
+| --- | ---: |
+| 测试Accuracy | 97.08% |
+| 测试Macro-F1 | 0.9708 |
+| 机器人Precision | 0.9779 |
+| 机器人Recall | 0.9623 |
+| 机器人F1 | 0.9700 |
+| 调参内CV机器人F1 | 0.9728 ± 0.0081 |
 
-### 各类别性能
+这些指标使用独立留出模型计算；随包提供的默认模型随后使用全部10,804个账号重新拟合。新增语言特征与原46维特征的同数据对照在本次测试中Macro-F1持平。完整实验配置见[模型说明](https://github.com/mengxiao2000/pybotfinder/blob/main/MODEL_CARD.md)。
 
-| 类别 | 精确率 (Precision) | 召回率 (Recall) | F1-score |
-|------|-------------------|----------------|----------|
-| **人类 (类别0)** | 0.9483 | 0.9960 | 0.9716 |
-| **机器人 (类别1)** | 0.9956 | 0.9425 | 0.9683 |
+## 采集、提取与重新训练
 
-## 注意事项
+```bash
+pybotfinder-collect --user-id USER_ID --cookie "YOUR_WEIBO_COOKIE"
+pybotfinder-extract --user-id USER_ID --profiles-dir dataset/profiles_dir --posts-dir dataset/posts_dir
+python retrain_model.py --dataset dataset --account-lists account_list --output-dir artifacts
+```
 
-1. **Cookie获取**: 
-   - Cookie需要从微博网页版获取
-   - 访问 https://weibo.com 并登录
-   - 打开浏览器开发者工具（F12）
-   - 在Network标签中找到任意请求，复制请求头中的Cookie值
-   - Cookie格式示例: `SUB=xxx; SUBP=xxx; ...`
-   - Cookie用于访问微博API采集用户数据，请妥善保管
-
-2. **模型文件**: 
-   - 包内已包含训练好的模型文件 (`bot_detection_model.pkl`)
-   - 无需额外下载或训练，安装后即可使用
-
-3. **数据采集**:
-   - 预测时需要采集用户数据，请确保网络连接正常
-   - 采集过程可能需要几秒钟时间
-   - 如果用户的profile数据采集失败（账号不存在、被封禁或Cookie无效），预测将返回错误信息，不会进行预测
-
-4. **返回值说明**: 
-   - `label`: 预测标签，0表示人类，1表示机器人
-   - `label_name`: 标签名称，'人类' 或 '机器人'
-   - `bot_score`: 机器人得分，是模型预测该账号为机器人的概率值（范围0-1）
-     - `bot_score` 接近1表示模型认为该账号很可能是机器人
-     - `bot_score` 接近0表示模型认为该账号很可能是人类
-     - **重要提示**：`bot_score` 是模型输出的概率值，不是统计意义上的置信区间或假设检验的p值，应结合具体应用场景理解和使用，避免过度解读
-
-5. **模型评估说明**:
-   **模型评估结果仅反映其在测试集上的性能，未必能够直接外推至真实应用情境。因此，在实际部署或研究应用之前，建议基于具体应用场景下的人工标注数据对模型进行进一步评估。**
+重新训练需要对应的原始资料与微博JSON。仓库与安装包提供模型、UID列表和代码，不分发采集Cookie或账号原始内容。
 
 ## 许可证
 
-本项目采用 MIT 许可证。详见 [LICENSE](LICENSE) 文件。
-
+[MIT](https://github.com/mengxiao2000/pybotfinder/blob/main/LICENSE)。

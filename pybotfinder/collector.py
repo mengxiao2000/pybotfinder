@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 import logging
+from urllib.parse import unquote
 
 logger = logging.getLogger(__name__)
 
@@ -65,13 +66,15 @@ class WeiboCollector:
     def set_cookie(self, cookie: str):
         """设置Cookie并更新headers"""
         self.cookie = cookie
-        self.cookies = {'cookie': cookie}
+        self.cookies = {}
+        self.headers['Cookie'] = cookie
+        self.headers.pop('x-xsrf-token', None)
         
         # 从cookie中提取XSRF-TOKEN
         if 'XSRF-TOKEN=' in cookie:
             try:
                 xsrf_token = cookie.split('XSRF-TOKEN=')[1].split(';')[0].strip()
-                self.headers['x-xsrf-token'] = xsrf_token
+                self.headers['x-xsrf-token'] = unquote(xsrf_token)
             except:
                 pass
     

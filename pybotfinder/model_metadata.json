@@ -1,0 +1,49 @@
+{
+  "package_version": "0.4.0",
+  "dataset_snapshot": "2026-12-11",
+  "feature_count": 56,
+  "training_accounts": 10804,
+  "training_label_counts": {
+    "0": 5505,
+    "1": 5299
+  },
+  "estimator": "RandomForestClassifier",
+  "scikit_learn_version": "1.6.1",
+  "jieba_version": "0.42.1",
+  "model_sha256": "e864d312e61cb42a04e0959eb7a972d18b9c275b17f8151975867a34895754ae",
+  "best_params": {
+    "max_depth": 15,
+    "max_features": "sqrt",
+    "max_samples": null,
+    "min_samples_leaf": 1,
+    "min_samples_split": 2,
+    "n_estimators": 200
+  },
+  "test_accounts": 2161,
+  "test_metrics": {
+    "n": 2161,
+    "accuracy": 0.970846830171217,
+    "f1_macro": 0.9708258144066385,
+    "f1_bot": 0.9700427960057061,
+    "precision_bot": 0.9779482262703739,
+    "recall_bot": 0.9622641509433962,
+    "precision_human": 0.964221824686941,
+    "recall_human": 0.9791099000908265,
+    "confusion_matrix": [
+      [
+        1078,
+        23
+      ],
+      [
+        40,
+        1020
+      ]
+    ],
+    "roc_auc": 0.9969971552448033,
+    "average_precision": 0.997088997104635
+  },
+  "cv_bot_f1_mean": 0.9727570377152341,
+  "cv_bot_f1_std": 0.008053809755115594,
+  "full_data_refit": true,
+  "heldout_metrics_from_separate_fit": true
+}

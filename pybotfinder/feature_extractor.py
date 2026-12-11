@@ -8,9 +8,52 @@ import re
 import math
 from pathlib import Path
 from typing import Dict, List, Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 import statistics
 import logging
+import html
+import os
+from functools import lru_cache
+
+logger = logging.getLogger(__name__)
+POS_GROUPS = {'n': 'noun', 'v': 'verb', 'a': 'adjective', 'd': 'adverb', 'r': 'pronoun'}
+POS_FEATURE_NAMES = tuple(f'{stat}_pos_{name}_count' for name in POS_GROUPS.values()
+                          for stat in ('avg', 'std'))
+_POS_TAGGER = None
+
+
+def _get_pos_tagger():
+    global _POS_TAGGER
+    if _POS_TAGGER is None:
+        import jieba
+        from jieba.posseg import POSTokenizer
+        tokenizer = jieba.Tokenizer()
+        cache = os.environ.get('PYBOTFINDER_CACHE_DIR')
+        if cache:
+            cache_dir = Path(cache)
+            if str(cache_dir).startswith('/Volumes/T7/') and not Path('/Volumes/T7').is_mount():
+                raise OSError('T7 is not mounted')
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            tokenizer.tmp_dir = str(cache_dir)
+            tokenizer.cache_file = 'jieba_pos.cache'
+        _POS_TAGGER = POSTokenizer(tokenizer)
+    return _POS_TAGGER
+
+
+@lru_cache(maxsize=32768)
+def _pos_counts(text):
+    counts = dict.fromkeys(POS_GROUPS.values(), 0)
+    if text:
+        for token in _get_pos_tagger().cut(text, HMM=True):
+            group = POS_GROUPS.get(token.flag[:1])
+            if group:
+                counts[group] += 1
+    return tuple(counts.values())
+
+
+@lru_cache(maxsize=32768)
+def _sentiment_value(text):
+    return SnowNLP(text).sentiments
 
 try:
     from scipy import stats
@@ -145,7 +188,8 @@ class FeatureExtractor:
         
         return features
     
-    def extract_posts_features(self, posts_data: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    def extract_posts_features(self, posts_data: Optional[List[Dict[str, Any]]],
+                               user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         提取posts-level特征
         
@@ -157,8 +201,12 @@ class FeatureExtractor:
         """
         features = {}
         
+        if user_id is not None and isinstance(posts_data, list):
+            posts_data = self.owned_unique_posts(posts_data, str(user_id))
         if posts_data is None or not isinstance(posts_data, list) or len(posts_data) == 0:
             return self._get_default_posts_features()
+        # Missing jieba/cache access must fail explicitly, rather than silently zeroing every feature.
+        pos_features = self._extract_pos_features(posts_data)
         
         try:
             # 基本统计
@@ -210,6 +258,8 @@ class FeatureExtractor:
             # 词汇多样性特征
             diversity_features = self._extract_vocabulary_diversity_features(original_posts, repost_posts)
             features.update(diversity_features)
+
+            features.update(pos_features)
             
         except Exception as e:
             import traceback
@@ -219,6 +269,42 @@ class FeatureExtractor:
         
         return features
     
+    @staticmethod
+    def owned_unique_posts(posts, user_id):
+        """Ignore other authors' recommendation cards and duplicate native posts."""
+        result, seen = [], set()
+        for post in posts:
+            if not isinstance(post, dict):
+                continue
+            author = post.get('user') or {}
+            uid = str(author.get('id') or author.get('idstr') or '')
+            mid = str(post.get('id') or post.get('idstr') or '')
+            if uid == user_id and mid and mid not in seen:
+                seen.add(mid)
+                result.append(post)
+        return result
+
+    @staticmethod
+    def _clean_text_for_pos(post):
+        text = html.unescape(str(post.get('text_raw') or post.get('text') or ''))
+        text = re.sub(r'<[^>]+>', '', text)
+        text = re.split(r'//\s*@', text, maxsplit=1)[0]
+        text = re.sub(r'https?://\S+', ' ', text)
+        text = re.sub(r'@[^\s@:：，。！？；<>#]+', ' ', text)
+        text = re.sub(r'#[^#]*#', ' ', text)
+        text = re.sub(r'\[[^\[\]]*\]', ' ', text)
+        text = re.sub(r'\s+', ' ', text).strip()
+        return '' if text in {'转发微博', '轉發微博', '分享图片', '分享圖片', '转发', '轉發'} else text
+
+    def _extract_pos_features(self, posts):
+        counts = [_pos_counts(self._clean_text_for_pos(p)) for p in posts if isinstance(p, dict)]
+        features = {}
+        for index, group in enumerate(POS_GROUPS.values()):
+            values = [c[index] for c in counts]
+            features[f'avg_pos_{group}_count'] = statistics.mean(values) if values else 0.0
+            features[f'std_pos_{group}_count'] = statistics.stdev(values) if len(values) > 1 else 0.0
+        return features
+
     def _extract_original_posts_features(self, original_posts: List[Dict[str, Any]]) -> Dict[str, Any]:
         """提取原创帖子的特征"""
         features = {}
@@ -363,7 +449,7 @@ class FeatureExtractor:
         # 提取每个帖子的发布小时（0-23）
         hours = []
         for ts in timestamps:
-            dt = datetime.fromtimestamp(ts)
+            dt = datetime.fromtimestamp(ts, tz=timezone(timedelta(hours=8)))
             hours.append(dt.hour)
         
         if not hours:
@@ -412,7 +498,7 @@ class FeatureExtractor:
                 except:
                     try:
                         # 尝试其他格式
-                        dt = datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S")
+                        dt = datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone(timedelta(hours=8)))
                         timestamps.append(dt.timestamp())
                     except:
                         pass
@@ -549,8 +635,7 @@ class FeatureExtractor:
                 continue
             
             try:
-                s = SnowNLP(text)
-                sentiment = s.sentiments
+                sentiment = _sentiment_value(text)
                 
                 if sentiment > 0.5:
                     original_positive_scores.append(sentiment)
@@ -574,8 +659,7 @@ class FeatureExtractor:
                 continue
             
             try:
-                s = SnowNLP(text)
-                sentiment = s.sentiments
+                sentiment = _sentiment_value(text)
                 
                 if sentiment > 0.5:
                     repost_positive_scores.append(sentiment)
@@ -703,7 +787,8 @@ class FeatureExtractor:
             'hour_distribution_kurtosis': 0.0,
             'hour_distribution_skewness': 0.0,
             # 注意：不再包含total_comments/likes/reposts，这些应从profile的status_total_counter获取
-            **default_original
+            **default_original,
+            **dict.fromkeys(POS_FEATURE_NAMES, 0.0)
         }
     
     def _get_default_original_posts_features(self) -> Dict[str, Any]:
@@ -749,8 +834,13 @@ class FeatureExtractor:
             logger.warning(f"用户 {user_id} 的profile文件不存在，跳过")
             return None
         
+        block = user_data['profile'].get('data') or {}
+        user = block.get('user') or block.get('userInfo') or {}
+        if str(user.get('id') or user.get('idstr') or '') != str(user_id):
+            logger.warning('Profile UID mismatch for %s; skipping', user_id)
+            return None
         profile_features = self.extract_profile_features(user_data['profile'])
-        posts_features = self.extract_posts_features(user_data['posts'])
+        posts_features = self.extract_posts_features(user_data['posts'], user_id=str(user_id))
         
         # 检查是否成功提取到有效的profile特征
         # 如果所有关键profile特征都是默认值（全0），说明profile数据无效，应该跳过

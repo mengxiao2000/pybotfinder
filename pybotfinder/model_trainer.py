@@ -63,6 +63,7 @@ class ModelTrainer:
         X_list = []
         y_list = []
         feature_names = None
+        seen_users = set()
         
         for record in features_list:
             # 提取标签
@@ -70,6 +71,12 @@ class ModelTrainer:
             if label is None:
                 logger.warning(f"跳过无标签记录: {record.get('user_id', 'unknown')}")
                 continue
+            uid = str(record.get('user_id', ''))
+            if not uid or uid in seen_users:
+                raise ValueError('Training rows require unique, nonempty user_id values')
+            seen_users.add(uid)
+            if label not in (0, 1):
+                raise ValueError('Expected binary labels 0/1')
             
             # 提取特征（排除user_id和label）
             feature_dict = {k: v for k, v in record.items() 
@@ -77,14 +84,21 @@ class ModelTrainer:
             
             if feature_names is None:
                 feature_names = sorted(feature_dict.keys())
+            elif set(feature_dict) != set(feature_names):
+                raise ValueError('Inconsistent feature schema; do not silently fill missing POS columns')
             
             # 构建特征向量
             feature_vector = [feature_dict.get(name, 0) for name in feature_names]
             X_list.append(feature_vector)
             y_list.append(label)
         
-        X = np.array(X_list)
-        y = np.array(y_list)
+        try:
+            X = np.array(X_list, dtype=float)
+        except (ValueError, TypeError) as error:
+            raise ValueError('Feature columns must be numeric; keep source metadata separate') from error
+        if X.size == 0 or not np.isfinite(X).all():
+            raise ValueError('Feature matrix must be nonempty and finite')
+        y = np.array(y_list, dtype=int)
         
         logger.info(f"特征矩阵形状: {X.shape}")
         logger.info(f"标签分布: {np.bincount(y)}")
@@ -119,7 +133,8 @@ class ModelTrainer:
         return X_train, X_test, y_train, y_test
     
     def train_with_cv(self, X_train: np.ndarray, y_train: np.ndarray,
-                      cv_folds: int = 5) -> Dict[str, Any]:
+                      cv_folds: int = 5, param_grid: Optional[Dict] = None,
+                      search_jobs: int = -1) -> Dict[str, Any]:
         """
         使用交叉验证训练模型
         
@@ -134,7 +149,7 @@ class ModelTrainer:
         logger.info(f"开始 {cv_folds} 折交叉验证...")
         
         # 定义参数网格
-        param_grid = {
+        param_grid = param_grid or {
             'n_estimators': [100, 200, 300],
             'max_depth': [None, 5, 10, 15, 20],
             'min_samples_split': [2, 5, 10],
@@ -146,7 +161,7 @@ class ModelTrainer:
         # 创建基础模型
         base_model = RandomForestClassifier(
             random_state=self.random_state,
-            n_jobs=-1,
+            n_jobs=1,
             class_weight='balanced'  # 处理类别不平衡
         )
         
@@ -159,11 +174,14 @@ class ModelTrainer:
             param_grid,
             cv=cv,
             scoring='f1',
-            n_jobs=-1,
+            n_jobs=search_jobs,
             verbose=1
         )
         
-        grid_search.fit(X_train, y_train)
+        # Tree fitting releases the GIL. Threads avoid duplicating X and the process
+        # resource tracker's ASCII-only temporary-path restriction on Python 3.9.
+        with joblib.parallel_backend('threading', n_jobs=search_jobs):
+            grid_search.fit(X_train, y_train)
         
         # 保存最佳模型和参数
         self.model = grid_search.best_estimator_
@@ -174,13 +192,8 @@ class ModelTrainer:
         logger.info(f"最佳交叉验证F1分数: {grid_search.best_score_:.4f}")
         
         # 计算各折的详细分数
-        cv_scores = cross_val_score(
-            self.model,
-            X_train,
-            y_train,
-            cv=cv,
-            scoring='f1'
-        )
+        cv_scores = np.array([grid_search.cv_results_[f'split{i}_test_score'][grid_search.best_index_]
+                              for i in range(cv_folds)])
         
         logger.info(f"交叉验证F1分数: {cv_scores.mean():.4f} (+/- {cv_scores.std() * 2:.4f})")
         

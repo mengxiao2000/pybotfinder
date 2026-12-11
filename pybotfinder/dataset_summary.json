@@ -1,0 +1,20 @@
+{
+  "accounts": 10804,
+  "bot_accounts": 5299,
+  "human_and_institution_accounts": 5505,
+  "training_accounts": 8643,
+  "test_accounts": 2161,
+  "features": 56,
+  "new_features": 10,
+  "lists": {
+    "bot.txt": 4774,
+    "government.txt": 597,
+    "media.txt": 747,
+    "influencer.txt": 931,
+    "human.txt": 2730,
+    "bot_20261211.txt": 525,
+    "human_20261211.txt": 500
+  },
+  "version": "0.4.0",
+  "snapshot_date": "2026-12-11"
+}

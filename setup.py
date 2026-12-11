@@ -21,7 +21,7 @@ if requirements_file.exists():
 
 setup(
     name="pybotfinder",
-    version="0.3.2",
+    version="0.4.0",
     author="Xiao MENG",
     author_email="xiaomeng7-c@my.cityu.edu.hk",
     description="微博社交机器人检测工具包 - Weibo Social Bot Detection Toolkit",
@@ -37,12 +37,13 @@ setup(
                "Topic :: Software Development :: Libraries :: Python Modules",
                "License :: OSI Approved :: MIT License",
                "Programming Language :: Python :: 3",
-               "Programming Language :: Python :: 3.8",
-               "Programming Language :: Python :: 3.9",
+                          "Programming Language :: Python :: 3.9",
                "Programming Language :: Python :: 3.10",
                "Programming Language :: Python :: 3.11",
+               "Programming Language :: Python :: 3.12",
+               "Programming Language :: Python :: 3.13",
            ],
-    python_requires=">=3.8",
+    python_requires=">=3.9,<3.14",
     install_requires=requirements,
     extras_require={
         "dev": [
@@ -61,6 +62,7 @@ setup(
         ],
     },
     include_package_data=True,
+    package_data={"pybotfinder": ["*.pkl", "*.json", "account_lists/*.txt", "account_lists/*.md"]},
     zip_safe=False,
 )
 

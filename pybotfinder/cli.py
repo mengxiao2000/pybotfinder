@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import sys
+import os
 from pathlib import Path
 
 from .collector import WeiboCollector
@@ -20,8 +21,10 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def collect(args):
+def collect(args=None):
     """数据采集命令"""
+    if args is None:
+        return main(['collect', *sys.argv[1:]])
     if not args.cookie:
         logger.error("需要提供Cookie，使用 --cookie 参数")
         sys.exit(1)
@@ -53,8 +56,10 @@ def collect(args):
         sys.exit(1)
 
 
-def extract(args):
+def extract(args=None):
     """特征提取命令"""
+    if args is None:
+        return main(['extract', *sys.argv[1:]])
     extractor = FeatureExtractor(
         profiles_dir=args.profiles_dir,
         posts_dir=args.posts_dir
@@ -82,8 +87,10 @@ def extract(args):
         sys.exit(1)
 
 
-def train(args):
+def train(args=None):
     """模型训练命令"""
+    if args is None:
+        return main(['train', *sys.argv[1:]])
     trainer = ModelTrainer(
         features_file=args.features,
         test_size=args.test_size,
@@ -106,9 +113,11 @@ def train(args):
     logger.info("训练完成")
 
 
-def predict(args):
+def predict(args=None):
     """预测命令"""
-    if not Path(args.model).exists():
+    if args is None:
+        return main(['predict', *sys.argv[1:]])
+    if args.model and not Path(args.model).exists():
         logger.error(f"模型文件不存在: {args.model}")
         sys.exit(1)
     
@@ -166,7 +175,7 @@ def predict(args):
         sys.exit(1)
 
 
-def main():
+def main(argv=None):
     """主入口"""
     parser = argparse.ArgumentParser(
         description="pybotfinder - 微博社交机器人检测工具包"
@@ -177,7 +186,7 @@ def main():
     collect_parser = subparsers.add_parser('collect', help='采集微博用户数据')
     collect_parser.add_argument('--user-id', help='用户ID')
     collect_parser.add_argument('--userlist', help='用户列表文件')
-    collect_parser.add_argument('--cookie', required=True, help='微博Cookie')
+    collect_parser.add_argument('--cookie', default=os.environ.get('WEIBO_COOKIE'), help='微博Cookie；也可使用WEIBO_COOKIE环境变量')
     collect_parser.add_argument('--output-dir', default='dataset', help='输出目录')
     collect_parser.add_argument('--limit', type=int, default=30, help='最多采集的微博数量')
     collect_parser.add_argument('--sleep', type=float, default=0.3, help='请求间隔（秒）')
@@ -207,8 +216,8 @@ def main():
     predict_parser = subparsers.add_parser('predict', help='预测')
     predict_parser.add_argument('--user-id', help='用户ID')
     predict_parser.add_argument('--userlist', help='用户列表文件')
-    predict_parser.add_argument('--model', required=True, help='模型文件路径')
-    predict_parser.add_argument('--cookie', help='微博Cookie（从网络采集时需要）')
+    predict_parser.add_argument('--model', default=None, help='模型文件路径；默认使用包内模型')
+    predict_parser.add_argument('--cookie', default=os.environ.get('WEIBO_COOKIE'), help='微博Cookie（或WEIBO_COOKIE环境变量）')
     predict_parser.add_argument('--from-file', action='store_true', help='从已有数据文件预测')
     predict_parser.add_argument('--profiles-dir', default='dataset/profiles_dir', help='Profile数据目录')
     predict_parser.add_argument('--posts-dir', default='dataset/posts_dir', help='Posts数据目录')
@@ -216,7 +225,7 @@ def main():
     predict_parser.add_argument('--output', help='输出文件（批量预测时）')
     predict_parser.set_defaults(func=predict)
     
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     
     if not args.command:
         parser.print_help()

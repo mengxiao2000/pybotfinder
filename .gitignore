@@ -84,3 +84,12 @@ Thumbs.db
 *.key
 .env
 .env.local
+
+._*
+.pytest_cache/
+!pybotfinder/model_metadata.json
+!pybotfinder/dataset_summary.json
+!pybotfinder/account_lists/*.txt
+
+# macOS metadata must stay ignored after package-data exceptions.
+._*

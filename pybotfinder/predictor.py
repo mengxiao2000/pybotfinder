@@ -166,6 +166,13 @@ class BotPredictor:
             特征字典
         """
         logger.info("提取用户特征...")
+
+        block = (profile_data or {}).get('data') or {}
+        profile_user = block.get('user') or block.get('userInfo') or {}
+        if not profile_user or not (profile_user.get('id') or profile_user.get('idstr')):
+            raise ValueError('Cannot predict without a valid user profile')
+        if profile_data.get('ok', 1) != 1:
+            raise ValueError('Profile API response was not successful')
         
         # 创建临时特征提取器
         extractor = FeatureExtractor()
@@ -174,7 +181,10 @@ class BotPredictor:
         profile_features = extractor.extract_profile_features(profile_data)
         
         # 提取posts特征
-        posts_features = extractor.extract_posts_features(posts_data)
+        block = (profile_data or {}).get('data') or {}
+        user = block.get('user') or block.get('userInfo') or {}
+        uid = user.get('id') or user.get('idstr')
+        posts_features = extractor.extract_posts_features(posts_data, user_id=str(uid) if uid else None)
         
         # 合并特征
         all_features = {**profile_features, **posts_features}

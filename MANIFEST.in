@@ -5,3 +5,13 @@ include pyproject.toml
 recursive-include pybotfinder *.py
 recursive-include pybotfinder *.pkl
 
+
+include CHANGELOG.md
+recursive-include account_list *.txt *.md
+recursive-include pybotfinder *.json
+recursive-include pybotfinder/account_lists *.txt *.md
+recursive-include tests *.py
+global-exclude ._* .DS_Store *.pyc
+
+include MODEL_CARD.md
+include retrain_model.py
