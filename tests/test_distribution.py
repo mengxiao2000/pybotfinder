@@ -11,7 +11,7 @@ def test_default_model_and_packaged_account_lists_are_complete():
     package = files('pybotfinder')
     metadata = json.loads(package.joinpath('model_metadata.json').read_text())
     summary = json.loads(package.joinpath('dataset_summary.json').read_text())
-    assert __version__ == '0.4.0'
+    assert __version__ == metadata['package_version'] == '0.4.1'
     content = package.joinpath('bot_detection_model.pkl').read_bytes()
     assert len(content) > 1_000_000
     assert hashlib.sha256(content).hexdigest() == metadata['model_sha256']

@@ -22,9 +22,9 @@ jobs:
       - run: python -m pip install .
       - run: python -m pytest tests -q
       - run: python -m build
-      - run: python -m pip install --force-reinstall --no-deps dist/pybotfinder-0.4.0-py3-none-any.whl
+      - run: python -m pip install --force-reinstall --no-deps dist/pybotfinder-0.4.1-py3-none-any.whl
       - name: Installed wheel smoke test
         working-directory: /tmp
         run: |
-          python -c "import pybotfinder; p=pybotfinder.BotPredictor(); assert pybotfinder.__version__ == '0.4.0'; assert len(p.feature_names) == 56"
+          python -c "import pybotfinder; p=pybotfinder.BotPredictor(); assert pybotfinder.__version__ == '0.4.1'; assert len(p.feature_names) == 56"
           pybotfinder-predict --help

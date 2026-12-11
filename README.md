@@ -1,6 +1,18 @@
 # pybotfinder
 
-微博社交机器人检测工具包，使用账号资料与最多30条本人微博，通过随机森林输出机器人类别得分。
+<img src="https://raw.githubusercontent.com/mengxiao2000/pybotfinder/main/logo.png" alt="pybotfinder logo" width="200" align="right"/>
+
+pybotfinder 是一个面向计算社会科学研究的 Python 包，
+用于对微博（Weibo）用户进行社交机器人检测。
+该工具包基于随机森林分类模型，
+依据用户资料和最近发布的30条内容，
+提取身份与行为模式特征，
+支持研究者在社交媒体分析、舆情研究和自动化用户识别任务中，
+快速地完成机器人检测。
+
+<br clear="right"/>
+
+**0.4.1（2026-12-11）**：恢复原有logo、使用注意事项和预测结果说明。
 
 **0.4.0（2026-12-11）**：更新机器人与人类账号列表，补充10个语言特征，并将重新训练的56维默认模型直接包含在安装包中。
 
@@ -29,17 +41,39 @@ pybotfinder-predict --user-id 1042567781 --cookie "YOUR_WEIBO_COOKIE"
 
 `BotPredictor()`及命令行预测均默认使用包内新模型；如需自定义模型，可传入`model_path`或`--model`。标签1为机器人类，标签0为非机器人类（包含个人与机构）。`bot_score`是模型评分，不能单独作为账号身份或操纵行为的认定。
 
+### 预测结果格式
+
+```python
+{
+    'user_id': '1042567781',
+    'prediction': {
+        'label': 1,  # 0=人类, 1=机器人
+        'label_name': '机器人',  # '人类' 或 '机器人'
+        'bot_score': 0.95  # 机器人得分（范围0-1，值越大表示越可能是机器人）
+    }
+}
+```
+
+**返回值说明：**
+
+- `label`: 预测标签，0表示人类，1表示机器人
+- `label_name`: 标签名称，'人类' 或 '机器人'
+- `bot_score`: 机器人得分，是模型预测该账号为机器人的概率值（范围0-1）
+  - `bot_score` 接近1表示模型认为该账号很可能是机器人
+  - `bot_score` 接近0表示模型认为该账号很可能是人类
+  - **注意**：`bot_score` 是模型输出的概率值，不是统计意义上的置信区间，应结合具体应用场景理解
+
 ## 训练数据
 
 当前模型使用**10,804个账号**：机器人类5,299个，非机器人类5,505个。
 
 | 列表 | 账号数 | 样本定位 |
 | --- | ---: | --- |
-| [bot.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/bot.txt) | 4,774 | 原有机器人/营销账号样本 |
-| [government.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/government.txt) | 597 | 政府机构账号 |
-| [media.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/media.txt) | 747 | 媒体账号 |
-| [influencer.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/influencer.txt) | 931 | 影响者账号 |
-| [human.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/human.txt) | 2,730 | 原有人类发布账号样本 |
+| [bot.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/bot.txt) | 4,774 | 原有自动化营销账号及少部分LLM驱动账号 |
+| [government.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/government.txt) | 597 | 通过微博政务榜单采集的政府机构账号 |
+| [media.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/media.txt) | 747 | 以“新闻”为关键词搜索的认证媒体账号 |
+| [influencer.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/influencer.txt) | 931 | 通过微博V影响力榜单采集的影响者账号 |
+| [human.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/human.txt) | 2,730 | 通过实时推文中常用虚词搜索及手动采集的人类账号 |
 | [bot_20261211.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/bot_20261211.txt) | 525 | 协调的自动化营销账号 |
 | [human_20261211.txt](https://github.com/mengxiao2000/pybotfinder/blob/main/account_list/human_20261211.txt) | 500 | 实时推文中逐账号检查的人类账号 |
 
@@ -161,7 +195,7 @@ uids = files("pybotfinder").joinpath("account_lists/bot_20261211.txt").read_text
 
 从实际训练数据中按账号划分8,643个训练账号和2,161个测试账号；在训练部分做五折交叉验证和参数搜索。
 
-| 指标 | 0.4.0 |
+| 指标 | 0.4.0 / 0.4.1 |
 | --- | ---: |
 | 测试Accuracy | 97.08% |
 | 测试Macro-F1 | 0.9708 |
@@ -181,6 +215,36 @@ python retrain_model.py --dataset dataset --account-lists account_list --output-
 ```
 
 重新训练需要对应的原始资料与微博JSON。仓库与安装包提供模型、UID列表和代码，不分发采集Cookie或账号原始内容。
+
+## 注意事项
+
+1. **Cookie获取**:
+   - Cookie需要从微博网页版获取
+   - 访问 https://weibo.com 并登录
+   - 打开浏览器开发者工具（F12）
+   - 在Network标签中找到任意请求，复制请求头中的Cookie值
+   - Cookie格式示例: `SUB=xxx; SUBP=xxx; ...`
+   - Cookie用于访问微博API采集用户数据，请妥善保管
+
+2. **模型文件**:
+   - 包内已包含训练好的模型文件 (`bot_detection_model.pkl`)
+   - 无需额外下载或训练，安装后即可使用
+
+3. **数据采集**:
+   - 预测时需要采集用户数据，请确保网络连接正常
+   - 采集过程可能需要几秒钟时间
+   - 如果用户的profile数据采集失败（账号不存在、被封禁或Cookie无效），预测将返回错误信息，不会进行预测
+
+4. **返回值说明**:
+   - `label`: 预测标签，0表示非机器人类（包含个人与机构），1表示机器人类
+   - `label_name`: 标签名称，'人类' 或 '机器人'
+   - `bot_score`: 机器人得分，是模型预测该账号为机器人的概率值（范围0-1）
+     - `bot_score` 接近1表示模型认为该账号很可能是机器人
+     - `bot_score` 接近0表示模型认为该账号很可能是人类
+     - **重要提示**：`bot_score` 是模型输出的概率值，不是统计意义上的置信区间或假设检验的p值，应结合具体应用场景理解和使用，避免过度解读
+
+5. **模型评估说明**:
+   **模型评估结果仅反映其在测试集上的性能，未必能够直接外推至真实应用情境。因此，在实际部署或研究应用之前，建议基于具体应用场景下的人工标注数据对模型进行进一步评估。**
 
 ## 许可证
 

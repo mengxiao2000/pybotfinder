@@ -5,6 +5,13 @@ All notable changes to pybotfinder will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-11
+
+### Fixed
+- Restored the original README logo, project introduction, prediction output explanation and five usage notes.
+- Used an absolute logo URL so it also displays on PyPI; included the logo in the source distribution.
+- Retained the 0.4.0 model, account lists, features and evaluation results.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added
